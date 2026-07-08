@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Garaje Pro Cloud</title>
+
+<!-- SDKs de Firebase (Versión de compatibilidad) -->
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+
+<style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { 
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+        background: radial-gradient(circle at top, #1a1a1a, #000000 70%);
+        color: #ffffff; margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden;
+    }
+    .container { width: 90%; max-width: 400px; text-align: center; transition: filter 0.3s ease; }
+    .card { 
+        background: rgba(28, 28, 30, 0.65); padding: 40px 25px; border-radius: 32px; 
+        box-shadow: 0 15px 50px rgba(0,0,0,0.7); border: 1px solid rgba(255,255,255,0.06);
+        backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    }
+    header { font-size: 1.6rem; margin-bottom: 25px; font-weight: 800; background: linear-gradient(90deg, #0a84ff, #32d74b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 2px; }
+    
+    /* Login */
+    .login-form { display: flex; flex-direction: column; gap: 15px; }
+    .login-form input { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 14px; color: white; font-size: 1rem; outline: none; }
+    .login-form button { background: #0a84ff; color: white; border: none; padding: 15px; border-radius: 14px; font-size: 1.1rem; font-weight: bold; cursor: pointer; }
+    
+    /* Panel Principal */
+    .estado { font-size: 2.2rem; font-weight: 800; margin: 20px 0; padding: 20px; border-radius: 20px; transition: all 0.4s ease; }
+    .cerrada { color: #32d74b; background: rgba(50, 215, 75, 0.1); }
+    .abierta { color: #ff453a; background: rgba(255, 69, 58, 0.1); animation: pulse 2s infinite; }
+    button.main-btn { width: 100%; height: 80px; background: linear-gradient(90deg, #0a84ff, #32d74b); border: none; color: white; font-size: 1.4rem; font-weight: 800; border-radius: 22px; cursor: pointer; }
+    
+    /* Teclado */
+    #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.92); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100; }
+    .pin-display { font-size: 3rem; margin-bottom: 25px; letter-spacing: 15px; color: #fff; height: 50px; text-align: center; line-height: 50px; }
+    .keypad { display: grid; grid-template-columns: repeat(3, 80px); gap: 20px; justify-content: center; }
+    .key { width: 80px; height: 80px; border-radius: 50%; background: rgba(255,255,255,0.1); color: white; font-size: 1.8rem; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 1px solid rgba(255,255,255,0.1); user-select: none; }
+    .key:active { background: rgba(255,255,255,0.3); }
+    .key.delete { background: rgba(255, 69, 58, 0.2); font-size: 1.2rem; }
+    .key.setup { background: rgba(10, 132, 255, 0.2); font-size: 1.5rem; }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+</style>
+</head>
+<body>
+
+<!-- Panel de Login (Seguridad por UID) -->
+<div class="container" id="loginCard">
+    <div class="card">
+        <header>PGA SMARTCORE</header>
+        <div class="login-form">
+            <input type="email" id="email" placeholder="Correo electrónico">
+            <input type="password" id="password" placeholder="Contraseña">
+            <button onclick="login()">Iniciar Sesión</button>
+        </div>
+    </div>
+</div>
+
+<!-- Teclado de PIN -->
+<div id="overlay">
+    <div id="textoTeclado" style="margin-bottom: 20px; font-weight: 600; letter-spacing: 1px;">INGRESE CÓDIGO</div>
+    <div id="pinDisplay" class="pin-display"></div>
+    <div class="keypad">
+        <div class="key" onclick="press(1)">1</div><div class="key" onclick="press(2)">2</div><div class="key" onclick="press(3)">3</div>
+        <div class="key" onclick="press(4)">4</div><div class="key" onclick="press(5)">5</div><div class="key" onclick="press(6)">6</div>
+        <div class="key" onclick="press(7)">7</div><div class="key" onclick="press(8)">8</div><div class="key" onclick="press(9)">9</div>
+        <div class="key setup" id="btnConfig" onclick="iniciarCambioPin()">⚙️</div><div class="key" onclick="press(0)">0</div><div class="key delete" onclick="borrar()">←</div>
+    </div>
+    <button style="margin-top: 35px; background: transparent; border: 1px solid rgba(255,255,255,0.4); color: white; padding: 12px 24px; border-radius: 12px; cursor: pointer; font-weight: 600;" onclick="cerrarTeclado()">Cancelar</button>
+</div>
+
+<!-- Mando del Garaje (Solo se ve si el UID es correcto) -->
+<div class="container" id="mainContent" style="display: none;">
+    <div class="card">
+        <header>GARAJE CLOUD</header>
+        <button class="main-btn" onclick="mostrarTeclado()">ABRIR / CERRAR</button>
+        <div id="estado" class="estado cerrada">Cargando...</div>
+        <div id="alerta" style="color:#ff9f0a; font-weight:800; margin-bottom:10px; min-height:20px;"></div>
+        <div id="hora" style="font-size:0.85rem; color:#8e8e93; margin-top:10px;"></div>
+        <button style="margin-top: 20px; background:transparent; border:none; color:#ff453a; font-size:0.9rem; cursor:pointer;" onclick="logout()">Cerrar sesión ↩</button>
+    </div>
+</div>
+
+<script>
+// CONFIGURACIÓN DE TU CONFIG_API DE FIREBASE
+const firebaseConfig = {
+    apiKey: "AIzaSyAivu2A1b5OFVqv8oBvrS5ZPW6dew7ORGI",
+    authDomain: "esp32-conexiones.firebaseapp.com",
+    databaseURL: "https://esp32-conexiones-default-rtdb.firebaseio.com",
+    projectId: "esp32-conexiones",
+    storageBucket: "esp32-conexiones.firebasestorage.app",
+    messagingSenderId: "861167533366",
+    appId: "1:861167533366:web:ebd015bb9ed7c19fc48797"
+};
+
+// Inicializar Firebase
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const auth = firebase.auth();
+
+// Variables locales del control
+let pinIngresado = "";
+let modoTeclado = "ACCESO"; 
+let pinTemporalActual = "";
+const audioAlerta = new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
+const UID_PERMITIDO = "Y19l2nHj9DOTK2Ubqt0eg9OANDa2"; // Tu UID único de usuario
+
+// Listener de autenticación
+auth.onAuthStateChanged(user => {
+    if (user && user.uid === UID_PERMITIDO) {
+        document.getElementById("loginCard").style.display = "none";
+        document.getElementById("mainContent").style.display = "block";
+        inicializarSincronizacionCloud();
+    } else {
+        if(user) auth.signOut(); // Si entra alguien con otro UID, lo echa
+        document.getElementById("loginCard").style.display = "block";
+        document.getElementById("mainContent").style.display = "none";
+    }
+});
+
+function login() {
+    const email = document.getElementById("email").value;
+    const pass = document.getElementById("password").value;
+    auth.signInWithEmailAndPassword(email, pass).catch(err => alert("Error: " + err.message));
+}
+
+function logout() { auth.signOut(); }
+
+// ESCUCHAR LA BASE DE DATOS EN TIEMPO REAL
+function inicializarSincronizacionCloud() {
+    db.ref("garaje").on("value", snapshot => {
+        const data = snapshot.val();
+        if(!data) return;
+
+        // Aseguramos que si no existen los datos todavía, no rompan la pantalla
+        const estadoActual = data.estado || "CERRADA";
+        const alertaActual = data.alerta || "";
+
+        // Actualizar interfaz con los datos del ESP32
+        let e = document.getElementById("estado");
+        e.innerHTML = estadoActual;
+        e.className = "estado " + estadoActual.toLowerCase();
+        
+        let alertaDiv = document.getElementById("alerta");
+        alertaDiv.innerHTML = alertaActual;
+        
+        if (alertaActual !== "") {
+            audioAlerta.play().catch(()=>{});
+        }
+
+        // Comprobar respuestas de comandos (errores de PIN)
+        if (data.comando === "error_pin") {
+            alert("PIN MAESTRO INCORRECTO");
+            db.ref("garaje/comando").set("espera");
+            borrar();
+        } else if (data.comando === "cambio_ok") {
+            alert("¡PIN ACTUALIZADO EN LA NUBE!");
+            db.ref("garaje/comando").set("espera");
+            cerrarTeclado();
+        } else if (data.comando === "cambio_error") {
+            alert("ERROR AL CAMBIAR PIN (PIN ACTUAL MAL)");
+            db.ref("garaje/comando").set("espera");
+            iniciarCambioPin();
+        }
+    });
+}
+
+function mostrarTeclado() {
+    modoTeclado = "ACCESO";
+    document.getElementById("textoTeclado").innerText = "INGRESE CÓDIGO";
+    document.getElementById("btnConfig").style.opacity = "1";
+    document.getElementById("btnConfig").style.pointerEvents = "auto";
+    document.getElementById("overlay").style.display = "flex";
+}
+
+function cerrarTeclado() {
+    document.getElementById("overlay").style.display = "none";
+    pinIngresado = ""; pinTemporalActual = "";
+    document.getElementById("pinDisplay").innerText = "";
+}
+
+function iniciarCambioPin() {
+    modoTeclado = "CONF_ACTUAL"; pinIngresado = "";
+    document.getElementById("pinDisplay").innerText = "";
+    document.getElementById("textoTeclado").innerText = "PIN ACTUAL SEGURIDAD";
+    document.getElementById("btnConfig").style.opacity = "0";
+    document.getElementById("btnConfig").style.pointerEvents = "none";
+}
+
+function press(num) {
+    if (pinIngresado.length < 4) {
+        pinIngresado += num;
+        document.getElementById("pinDisplay").innerText = "•".repeat(pinIngresado.length);
+        if (pinIngresado.length === 4) setTimeout(procesarFlujoTeclado, 300);
+    }
+}
+
+function borrar() { pinIngresado = ""; document.getElementById("pinDisplay").innerText = ""; }
+
+function procesarFlujoTeclado() {
+    if (modoTeclado === "ACCESO") {
+        // Enviar orden de activación con el PIN a Firebase
+        db.ref("garaje/comando").set("activar?pin=" + pinIngresado).then(() => cerrarTeclado());
+    } 
+    else if (modoTeclado === "CONF_ACTUAL") {
+        pinTemporalActual = pinIngresado;
+        modoTeclado = "CONF_NUEVO"; pinIngresado = "";
+        document.getElementById("pinDisplay").innerText = "";
+        document.getElementById("textoTeclado").innerText = "INGRESE NUEVO PIN";
+    } 
+    else if (modoTeclado === "CONF_NUEVO") {
+        // Enviar orden de cambio de PIN a Firebase
+        db.ref("garaje/comando").set(`cambiar?actual=${pinTemporalActual}&nuevo=${pinIngresado}`);
+    }
+}
+
+setInterval(() => {
+    document.getElementById("hora").innerHTML = "🕒 " + new Date().toLocaleTimeString();
+}, 1000);
+</script>
+</body>
+</html>

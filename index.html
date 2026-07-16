@@ -3,7 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Garaje Pro Cloud</title>
+<title>Garaje Pro Inteligente</title>
+
+<!-- === ENLACE AL MANIFEST Y SOPORTE PWA === -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+
+<!-- Soporte específico para iOS (Safari) -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Garaje Pro">
+<link rel="apple-touch-icon" href="icon-192.png">
+<!-- ======================================= -->
 
 <!-- SDKs de Firebase (Versión de compatibilidad) -->
 <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
@@ -77,7 +88,7 @@
 <!-- Mando del Garaje (Solo se ve si el UID es correcto) -->
 <div class="container" id="mainContent" style="display: none;">
     <div class="card">
-        <header>GARAJE CLOUD</header>
+        <header>GARAJE INTELIGENTE</header>
         <button class="main-btn" onclick="mostrarTeclado()">ABRIR / CERRAR</button>
         <div id="estado" class="estado cerrada">Cargando...</div>
         <div id="alerta" style="color:#ff9f0a; font-weight:800; margin-bottom:10px; min-height:20px;"></div>
@@ -137,11 +148,9 @@ function inicializarSincronizacionCloud() {
         const data = snapshot.val();
         if(!data) return;
 
-        // Aseguramos que si no existen los datos todavía, no rompan la pantalla
         const estadoActual = data.estado || "CERRADA";
         const alertaActual = data.alerta || "";
 
-        // Actualizar interfaz con los datos del ESP32
         let e = document.getElementById("estado");
         e.innerHTML = estadoActual;
         e.className = "estado " + estadoActual.toLowerCase();
@@ -153,7 +162,6 @@ function inicializarSincronizacionCloud() {
             audioAlerta.play().catch(()=>{});
         }
 
-        // Comprobar respuestas de comandos (errores de PIN)
         if (data.comando === "error_pin") {
             alert("PIN MAESTRO INCORRECTO");
             db.ref("garaje/comando").set("espera");
@@ -204,7 +212,6 @@ function borrar() { pinIngresado = ""; document.getElementById("pinDisplay").inn
 
 function procesarFlujoTeclado() {
     if (modoTeclado === "ACCESO") {
-        // Enviar orden de activación con el PIN a Firebase
         db.ref("garaje/comando").set("activar?pin=" + pinIngresado).then(() => cerrarTeclado());
     } 
     else if (modoTeclado === "CONF_ACTUAL") {
@@ -214,7 +221,6 @@ function procesarFlujoTeclado() {
         document.getElementById("textoTeclado").innerText = "INGRESE NUEVO PIN";
     } 
     else if (modoTeclado === "CONF_NUEVO") {
-        // Enviar orden de cambio de PIN a Firebase
         db.ref("garaje/comando").set(`cambiar?actual=${pinTemporalActual}&nuevo=${pinIngresado}`);
     }
 }
@@ -222,6 +228,16 @@ function procesarFlujoTeclado() {
 setInterval(() => {
     document.getElementById("hora").innerHTML = "🕒 " + new Date().toLocaleTimeString();
 }, 1000);
+
+// === REGISTRO DEL SERVICE WORKER ===
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('Service Worker registrado con éxito:', reg.scope))
+      .catch(err => console.error('Error al registrar el Service Worker:', err));
+  });
+}
+// ===================================
 </script>
 </body>
 </html>
